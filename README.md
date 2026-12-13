@@ -3,7 +3,7 @@
 Projet 4 — **Simulateur de trafic multimédia IP**
 Application web qui génère des flux **voix, vidéo et data** simulés, permet de **tester la QoS sur différents scénarios** et intègre des outils de mesure : **latence, jitter, bande passante, pertes de paquets et MOS**.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Laboratoire](docs/screenshots/laboratoire.png)
 
 ---
 
@@ -25,16 +25,15 @@ Python ≥ 3.10. Le moteur de simulation n'a **aucune dépendance** ; FastAPI/uv
 
 ## 2. Fonctionnalités
 
-| Page | Contenu |
-|---|---|
-| **01 Dashboard** | KPI temps réel (latence, jitter, utilisation, pertes, MOS, score de santé), latence/jitter/pertes/MOS par classe, débit empilé vs capacité, répartition du trafic, file du routeur, alertes, topologie animée |
-| **02 Topologie** | Sources → switch → routeur goulot (files par classe) → WAN → routeur → récepteurs ; paquets animés, paquets perdus en rouge, liens colorés selon la congestion ; clic sur un équipement = statistiques + réglages à chaud ; ajout/suppression de clients VoIP, serveurs vidéo, hôtes data |
-| **03 Scenario Builder** | 8 scénarios du laboratoire + éditeur complet (bande passante, latence, gigue, pertes aléatoires ou en rafales, buffer, QoS, poids WFQ, plafond LLQ, flux, codecs, profils vidéo, TCP/UDP), aperçu instantané de la charge, import/export JSON, scénarios enregistrés |
-| **04 Analyse QoS** | Score de santé, cartes par classe avec conformité aux seuils ITU-T, jauge MOS, intégrité des images vidéo, goodput TCP, séries temporelles, **décomposition de la latence** (file / sérialisation / propagation : *pourquoi le réseau se dégrade*), distribution et percentiles, **Smart Advisor**, **balayages** de paramètres |
-| **05 Optimisation QoS** | Même scénario, même graine, jusqu'à 4 politiques (FIFO, PQ, WFQ, LLQ) : gains chiffrés, graphiques avant/après, tableau des gains ; **optimisation automatique** progressive par le Smart Advisor |
-| **06 Rapports** | Historique (SQLite) de toutes les simulations, aperçu, export **PDF** mis en page et **CSV** (séries temporelles), export JSON |
+L'interface tient en **3 écrans**, en thème clair ou sombre :
 
-**Temps réel** : la simulation avance par tranches toutes les 200 ms (vitesse ×1 à ×8). On peut **activer la QoS, changer la bande passante, ajouter un flux… pendant la simulation** et voir immédiatement l'effet.
+| Écran | Contenu |
+|---|---|
+| **Laboratoire** | Réglages à gauche (scénario, flux voix / vidéo / data avec protocole et nombre de flux, bande passante du lien avec jauge de charge, QoS sans / avec, réglages avancés repliés). À droite, le **réseau en 3D** : sources → switch → routeur (une tour par file d'attente qui monte avec l'occupation) → lien WAN (coloré selon l'utilisation) → serveur. Les paquets sont des cubes colorés ; un paquet rejeté devient rouge et tombe. On fait tourner la scène à la souris, un survol affiche les mesures de l'équipement. Dessous : latence, jitter, débit, pertes avec leur statut, et un graphique en direct. |
+| **Résultats** | Score de santé et verdict ; onglet *Mesures* (tableau par classe, courbes, origine de la latence : file / transmission / propagation, MOS, 3 recommandations du Smart Advisor) ; onglet *Sans / avec QoS* (même trafic, deux politiques, gains chiffrés, graphique par classe, points à retenir). |
+| **Rapports** | Historique (SQLite) de toutes les sessions et comparaisons : ouvrir, télécharger en **PDF** ou **CSV**, supprimer. |
+
+**Temps réel** : la simulation avance par tranches toutes les 200 ms (vitesse ×1, ×2, ×4). On peut **activer la QoS, changer la bande passante, ajouter un flux… pendant la simulation** et voir immédiatement l'effet.
 
 ### Les 8 scénarios
 
@@ -45,13 +44,13 @@ Python ≥ 3.10. Le moteur de simulation n'a **aucune dépendance** ; FastAPI/uv
 5. **Priorité QoS activée** — démonstration principale : sans QoS vs LLQ (voix prioritaire).
 6. **Pertes de paquets** — balayage 0 / 1 / 5 / 10 % ; la QoS ne corrige pas les pertes du lien.
 7. **Forte latence** — balayage 10 / 50 / 100 / 200 ms ; seuil de 150 ms (ITU-T G.114), débit TCP limité par le RTT.
-8. **Scénario personnalisé** — point de départ du Scenario Builder.
+8. **Scénario personnalisé** — point de départ libre : tout se règle dans le laboratoire.
 
 ### Démonstration conseillée (5 minutes)
-1. Dashboard → scénario **Congestion réseau** → *Démarrer* (×4). Les indicateurs passent au rouge, les alertes s'affichent, des paquets rouges tombent au routeur.
-2. Pendant la simulation, basculer **QoS** dans la barre du haut : la latence et les pertes voix chutent en quelques secondes, le MOS remonte.
-3. *Arrêter* → **Analyse QoS** : décomposition de la latence et diagnostic du Smart Advisor.
-4. **Optimisation QoS** → *Lancer la comparaison* (FIFO vs LLQ), puis *Optimiser automatiquement*.
+1. **Laboratoire** → scénario **Congestion réseau** → *Lancer la simulation*. Les tours du routeur se remplissent, des paquets rouges tombent, les mesures passent au rouge.
+2. Pendant la simulation, choisir **Avec QoS** : la latence et les pertes voix chutent en quelques secondes, le MOS remonte.
+3. *Terminer* → **Résultats** : origine de la latence et recommandations.
+4. Onglet **Sans / avec QoS** → *Lancer la comparaison*.
 5. **Rapports** → télécharger le PDF.
 
 ---
@@ -114,8 +113,8 @@ multimedia-ip-simulator/
 │   └── services/               comparaison, sweep, optimisation, live, historique, rapports PDF/CSV
 ├── frontend/                   ── MEMBRE 3 (HTML/CSS/JS modules, sans build ni dépendance)
 │   ├── index.html, css/style.css
-│   └── js/ app.js (navigation) · api.js (REST + WebSocket) · store.js (état) · charts.js (SVG)
-│           topology.js (topologie animée) · pages/ (6 pages)
+│   └── js/ app.js (navigation, thème) · api.js (REST + WebSocket) · store.js (état) · charts.js (SVG)
+│           scene3d.js (réseau 3D isométrique, canvas) · pages/ (lab, results, reports)
 ├── tests/test_simulator.py
 └── docs/API.md
 ```
