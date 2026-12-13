@@ -1,5 +1,5 @@
 // Scène réseau 3D isométrique (canvas 2D, sans dépendance).
-// Sources voix / vidéo / data → switch → routeur (files d'attente en tours) → lien WAN → serveur.
+// Sources voix / vidéo / data → switch → routeur R1 (files d'attente en tours) → lien WAN → routeur R2 → récepteurs.
 // Les paquets sont des cubes colorés ; un paquet rejeté devient rouge et tombe du routeur.
 // Glisser pour tourner la scène, double-clic pour revenir à la vue initiale.
 
@@ -8,15 +8,20 @@ import { CLASSES, CLS } from "./ui.js";
 const THETA0 = -0.5;
 const MAX_PACKETS = 320;
 const NODES = {
-  voice: { x: -7.2, y: -3.1, w: 1.7, d: 1.7, h: 0.8 },
-  video: { x: -7.2, y: 0, w: 1.7, d: 1.7, h: 0.8 },
-  data: { x: -7.2, y: 3.1, w: 1.7, d: 1.7, h: 0.8 },
-  switch: { x: -3.6, y: 0, w: 1.3, d: 2.4, h: 0.45 },
-  router: { x: 0.4, y: 0, w: 2.3, d: 2.3, h: 1.0 },
-  wan: { x: 4.5, y: 0, r: 1.05, h: 0.45 },
-  server: { x: 8.1, y: 0, w: 1.7, d: 2.1, h: 1.6 },
+  voice: { x: -9.4, y: -3.1, w: 1.6, d: 1.6, h: 0.8 },
+  video: { x: -9.4, y: 0, w: 1.6, d: 1.6, h: 0.8 },
+  data: { x: -9.4, y: 3.1, w: 1.6, d: 1.6, h: 0.8 },
+  switch: { x: -6.1, y: 0, w: 1.2, d: 2.4, h: 0.45 },
+  router: { x: -2.3, y: 0, w: 2.3, d: 2.3, h: 1.0 },
+  wan: { x: 1.7, y: 0, r: 1.05, h: 0.45 },
+  r2: { x: 5.0, y: 0, w: 1.8, d: 1.8, h: 0.9 },
+  rx_voice: { x: 8.9, y: -3.1, w: 1.5, d: 1.5, h: 1.25 },
+  rx_video: { x: 8.9, y: 0, w: 1.5, d: 1.5, h: 1.25 },
+  rx_data: { x: 8.9, y: 3.1, w: 1.5, d: 1.5, h: 1.25 },
 };
-const LABEL = { voice: "Voix", video: "Vidéo", data: "Data", switch: "Switch", router: "Routeur", wan: "Lien WAN", server: "Serveur" };
+const LABEL = { voice: "Voix", video: "Vidéo", data: "Data", switch: "Switch", router: "Routeur R1", wan: "Lien WAN", r2: "Routeur R2",
+  rx_voice: "Passerelle VoIP", rx_video: "Clients vidéo", rx_data: "Serveurs data" };
+const clsOf = (id) => (CLASSES.includes(id) ? id : id.startsWith("rx_") ? id.slice(3) : null);
 
 // ------------------------------------------------------------------ couleurs
 function rgb(c) {
@@ -33,10 +38,13 @@ const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const shade = (c, f) => c.map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
 
 export class NetScene {
-  constructor(canvas, { onHover = null } = {}) {
+  constructor(canvas, { onHover = null, onSelect = null } = {}) {
     this.cv = canvas;
     this.ctx = canvas.getContext("2d");
     this.onHover = onHover;
+    this.onSelect = onSelect;
+    this.selId = null;
+    this.count = { voice: 1, video: 1, data: 1 };
     this.theta = THETA0;
     this.vel = 0;
     this.packets = [];
@@ -82,8 +90,8 @@ export class NetScene {
     this.W = Math.max(300, r.width); this.H = Math.max(240, r.height);
     this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.k = Math.min(this.W / 20.5, this.H / 10.4);
-    this.cx = this.W / 2 + this.k * 0.2;
+    this.k = Math.min(this.W / 24.5, this.H / 10.8);
+    this.cx = this.W / 2;
     this.cy = this.H * 0.6;
   }
 
@@ -95,7 +103,10 @@ export class NetScene {
 
   // ------------------------------------------------------------------ données
   setConfig(cfg) {
-    for (const c of CLASSES) this.active[c] = cfg.flows.some((f) => f.type === c && f.enabled !== false);
+    for (const c of CLASSES) {
+      this.active[c] = cfg.flows.some((f) => f.type === c && f.enabled !== false);
+      this.count[c] = cfg.flows.filter((f) => f.type === c && f.enabled !== false).length;
+    }
     this.qosOn = !!cfg.qos?.enabled;
     this.invalidate();
   }
@@ -148,7 +159,15 @@ export class NetScene {
   // ------------------------------------------------------------------ interactions
   bindPointer() {
     const cv = this.cv;
-    let dragging = false, lastX = 0, lastT = 0;
+    let dragging = false, lastX = 0, lastT = 0, downX = 0, downY = 0;
+    cv.addEventListener("pointerdown", (e) => { downX = e.clientX; downY = e.clientY; });
+    cv.addEventListener("click", (e) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5 || !this.onSelect) return;
+      const r = cv.getBoundingClientRect(), hit = this.hit(e.clientX - r.left, e.clientY - r.top);
+      this.selId = hit?.id || null;
+      this.onSelect(this.selId);
+      this.invalidate();
+    });
     cv.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch") return; // le toucher fait défiler la page
       dragging = true; lastX = e.clientX; lastT = performance.now(); this.vel = 0;
@@ -173,15 +192,24 @@ export class NetScene {
     cv.addEventListener("dblclick", () => { this.target = THETA0; this.vel = 0; this.invalidate(); });
   }
 
-  hover(mx, my) {
+  select(id) { this.selId = id; this.invalidate(); }
+
+  hit(mx, my) {
     let best = null, bd = Infinity;
     for (const [id, n] of Object.entries(NODES)) {
-      if (CLASSES.includes(id) && !this.active[id]) continue;
+      const c = clsOf(id);
+      if (c && !this.active[c]) continue;
       const [X, Y] = this.P(n.x, n.y, n.h * 0.6);
       const d = Math.hypot(mx - X, my - Y);
       if (d < this.k * 1.3 && d < bd) { bd = d; best = { id, x: X, y: this.P(n.x, n.y, n.h + 0.4)[1] }; }
     }
+    return best;
+  }
+
+  hover(mx, my) {
+    const best = this.hit(mx, my);
     const id = best?.id || null;
+    this.cv.style.cursor = id && this.onSelect ? "pointer" : "";
     if (id !== this.hoverId) { this.hoverId = id; this.invalidate(); }
     this.onHover?.(best);
   }
@@ -249,8 +277,8 @@ export class NetScene {
   }
 
   path(c) {
-    const s = NODES[c], sw = NODES.switch, r = NODES.router, w = NODES.wan, sv = NODES.server;
-    return [[s.x + s.w / 2, s.y], [sw.x - sw.w / 2, sw.y + s.y * 0.25], [sw.x + sw.w / 2, 0], [r.x, 0], [w.x, 0], [sv.x - sv.w / 2, 0]];
+    const s = NODES[c], sw = NODES.switch, r = NODES.router, w = NODES.wan, r2 = NODES.r2, rx = NODES[`rx_${c}`];
+    return [[s.x + s.w / 2, s.y], [sw.x - sw.w / 2, sw.y + s.y * 0.25], [sw.x + sw.w / 2, 0], [r.x, 0], [w.x, 0], [r2.x + r2.w / 2, rx.y * 0.2], [rx.x - rx.w / 2, rx.y]];
   }
 
   pointAt(pts, t) {
@@ -276,13 +304,13 @@ export class NetScene {
     g.clearRect(0, 0, this.W, this.H);
 
     // sol + grille
-    const fl = [[-10, -5.4], [10.3, -5.4], [10.3, 5.4], [-10, 5.4]].map(([x, y]) => this.P(x, y, 0));
+    const fl = [[-11.2, -5.4], [10.8, -5.4], [10.8, 5.4], [-11.2, 5.4]].map(([x, y]) => this.P(x, y, 0));
     this.poly(fl, css(C.floor), null);
     g.lineWidth = 1;
     g.strokeStyle = css(C.floorLine);
     g.beginPath();
-    for (let x = -10; x <= 10.3; x += 1.15) { const a = this.P(x, -5.4), b = this.P(x, 5.4); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
-    for (let y = -5.4; y <= 5.4; y += 1.08) { const a = this.P(-10, y), b = this.P(10.3, y); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+    for (let x = -11.2; x <= 10.81; x += 1.1) { const a = this.P(x, -5.4), b = this.P(x, 5.4); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+    for (let y = -5.4; y <= 5.4; y += 1.08) { const a = this.P(-11.2, y), b = this.P(10.8, y); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
     g.stroke();
 
     // câbles
@@ -296,7 +324,8 @@ export class NetScene {
     const u = this.util, uc = u == null ? C.line2 : u < 0.7 ? C.ok : u < 0.9 ? C.warn : C.crit;
     cable([[NODES.router.x + 1.1, 0], [NODES.wan.x - 1, 0]], css(C.line2, 0.6), 14);
     cable([[NODES.router.x + 1.1, 0], [NODES.wan.x - 1, 0]], css(uc), 4 + (u ?? 0) * 6);
-    cable([[NODES.wan.x + 1, 0], [NODES.server.x - 0.85, 0]], css(C.line2), 4);
+    cable([[NODES.wan.x + 1, 0], [NODES.r2.x - 0.9, 0]], css(C.line2), 4);
+    for (const c of CLASSES) cable(this.path(c).slice(5), css(this.active[c] ? mix(C.line2, C[c], 0.35) : C.line2, this.active[c] ? 1 : 0.5), 3);
 
     // objets triés en profondeur (équipements + paquets)
     const items = [];
@@ -328,19 +357,33 @@ export class NetScene {
     // étiquettes
     g.textAlign = "center";
     for (const [id, n] of Object.entries(NODES)) {
-      const on = !CLASSES.includes(id) || this.active[id];
+      const c = clsOf(id), on = !c || this.active[c], strong = this.hoverId === id || this.selId === id;
       const extra = id === "router" ? 2.9 : 0.55;
       const [X, Y] = this.P(n.x, n.y, (n.h || 0.5) + extra);
-      g.font = `${this.hoverId === id ? 700 : 600} ${Math.max(11, Math.min(14, this.k * 0.42))}px ${getComputedStyle(document.body).fontFamily}`;
+      g.font = `${strong ? 700 : 600} ${Math.max(10.5, Math.min(14, this.k * 0.46))}px ${getComputedStyle(document.body).fontFamily}`;
       g.fillStyle = css(on ? C.ink : C.muted, on ? 1 : 0.6);
-      g.fillText(id === "router" ? (this.qosOn ? "Routeur · QoS" : "Routeur") : LABEL[id], X, Y);
+      let text = LABEL[id];
+      if (id === "router" && this.qosOn) text = "Routeur R1 · QoS";
+      if (CLASSES.includes(id) && this.count[id] > 1) text += ` ×${this.count[id]}`;
+      g.fillText(text, X, Y);
     }
   }
 
   drawNode(id) {
-    const n = NODES[id], C = this.col, hov = this.hoverId === id;
-    const body = hov ? mix(C.surface, C.ink, 0.06) : C.surface;
-    if (CLASSES.includes(id)) {
+    const n = NODES[id], C = this.col, hov = this.hoverId === id || this.selId === id;
+    const body = hov ? mix(C.surface, C.ink, 0.07) : C.surface;
+    if (this.selId === id) {
+      const r = (n.w || n.r * 2) / 2 + 0.45, ring = [[n.x - r, n.y - r], [n.x + r, n.y - r], [n.x + r, n.y + r], [n.x - r, n.y + r]].map(([a, b]) => this.P(a, b, 0.02));
+      this.poly(ring, css(C.ink, 0.06), css(C.ink, 0.55), 1.5);
+    }
+    const c = clsOf(id);
+    if (c && id !== c) { // récepteurs
+      const on = this.active[c];
+      this.box(n.x, n.y, 0, n.w, n.d, n.h, mix(C.surface, C.ink, 0.04), body, true, on ? 1 : 0.55);
+      if (on) this.box(n.x - n.w / 2 - 0.001, n.y, n.h * 0.55, 0.02, n.d * 0.6, 0.12, C[c], C[c], false);
+      return;
+    }
+    if (c) {
       const on = this.active[id];
       this.box(n.x, n.y, 0, n.w, n.d, n.h, on ? mix(C.surface, C[id], C.dark ? 0.45 : 0.28) : C.surface2, body, true, on ? 1 : 0.55);
       if (on) this.box(n.x, n.y, n.h, n.w * 0.5, n.d * 0.5, 0.06, C[id], C[id], false);
@@ -359,6 +402,6 @@ export class NetScene {
       return;
     }
     this.box(n.x, n.y, 0, n.w, n.d, n.h, mix(C.surface, C.ink, 0.04), body);
-    if (id === "server") for (let i = 1; i <= 3; i++) this.box(n.x - n.w / 2 - 0.001, n.y, i * 0.38, 0.02, n.d * 0.7, 0.05, C.line2, C.line2, false);
+    if (id === "r2") this.box(n.x, n.y, n.h, n.w * 0.6, n.d * 0.6, 0.05, mix(C.surface, C.ink, 0.15), C.line2, false);
   }
 }

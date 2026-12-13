@@ -131,3 +131,21 @@ export class BarChart extends Base {
     this.svgBox.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || "graphique")}">${g}${b}</svg>`;
   }
 }
+
+// Mini-courbe pour les tuiles d'indicateurs (SVG en chaîne, sans axes).
+export function spark(values, color, { w = 140, h = 34, max = null } = {}) {
+  const v = values.map((x) => (x == null || Number.isNaN(x) ? null : x));
+  const nums = v.filter((x) => x != null);
+  if (nums.length < 2) return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" x2="${w}" y1="${h - 2}" y2="${h - 2}" style="stroke:var(--line)" stroke-dasharray="3 4"/></svg>`;
+  const hi = max ?? (Math.max(...nums) * 1.15 || 1), n = v.length;
+  let d = "", pen = false, first = null, lastX = 0;
+  v.forEach((x, i) => {
+    if (x == null) { pen = false; return; }
+    const X = (i / (n - 1)) * w, Y = h - 2 - (Math.min(x, hi) / hi) * (h - 4);
+    d += `${pen ? "L" : "M"}${X.toFixed(1)},${Y.toFixed(1)}`; pen = true;
+    if (first == null) first = X; lastX = X;
+  });
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    <path d="${d}L${lastX.toFixed(1)},${h}L${first.toFixed(1)},${h}Z" style="fill:${color}" opacity=".12"/>
+    <path d="${d}" fill="none" style="stroke:${color}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}

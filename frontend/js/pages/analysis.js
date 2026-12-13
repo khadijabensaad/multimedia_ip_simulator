@@ -20,6 +20,7 @@ export default function results(view) {
     const s = R.summary, st = healthState(s.health.score);
     view.innerHTML = `
       <div class="stack">
+        <a class="back" href="#/reports">← Rapports</a>
         <div class="panel pad res-head">
           <div class="score">
             ${ring(s.health.score, st)}
@@ -222,8 +223,8 @@ export default function results(view) {
   function renderEmpty() {
     view.innerHTML = `<div class="panel empty">
       <h2>Aucun résultat pour l'instant</h2>
-      <p>Terminez une session dans le laboratoire, ou lancez une simulation rapide du scénario courant (${esc(store.config?.name || "")}).</p>
-      <div class="row" style="justify-content:center"><button class="btn primary lg" id="quick">${icon("play")}Simulation rapide</button><a class="btn lg" href="#/lab">Ouvrir le laboratoire</a></div></div>`;
+      <p>Terminez une session en direct, ou lancez une simulation rapide du scénario courant (${esc(store.config?.name || "")}).</p>
+      <div class="row" style="justify-content:center"><button class="btn primary lg" id="quick">${icon("play")}Simulation rapide</button><a class="btn lg" href="#/builder">Ouvrir le Scenario Builder</a></div></div>`;
     view.querySelector("#quick").addEventListener("click", (e) => busy(e.currentTarget, async () => {
       try {
         const r = await API.simulate(store.config);

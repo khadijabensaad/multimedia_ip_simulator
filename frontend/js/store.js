@@ -102,7 +102,7 @@ live.addEventListener("summary", (e) => {
   store.live.summary = m;
   setLiveStatus("idle");
   setResult({ config: m.config, summary: m.summary, timeline: m.timeline, advisor: m.advisor, history_id: m.history_id, source: "live" });
-  toast(`Session terminée — score de santé <b>${Math.round(m.summary.health.score)}/100</b>. <a href="#/results">Voir les résultats</a>`, m.summary.health.status);
+  toast(`Session terminée — score de santé <b>${Math.round(m.summary.health.score)}/100</b>. <a href="#/analysis">Voir les résultats</a>`, m.summary.health.status);
   emit("live-summary", m);
 });
 live.addEventListener("error", (e) => {

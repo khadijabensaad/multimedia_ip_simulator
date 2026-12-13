@@ -5,16 +5,26 @@ const ORIGIN = location.protocol.startsWith("http") ? "" : "http://127.0.0.1:800
 export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(ORIGIN + path, {
     method,
+    credentials: "same-origin",
     headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   let data = null;
   try { data = await res.json(); } catch { /* corps vide */ }
-  if (!res.ok) throw new Error((data && data.detail) || `Erreur ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event("auth-required"));
+    const err = new Error((data && data.detail) || `Erreur ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
 export const API = {
+  me: () => api("/api/auth/me"),
+  login: (email, password) => api("/api/auth/login", { method: "POST", body: { email, password } }),
+  logout: () => api("/api/auth/logout", { method: "POST" }),
   health: () => api("/api/health"),
   meta: () => api("/api/meta"),
   presets: () => api("/api/presets"),

@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import auth
 from .api import handlers as H
 from .api.handlers import ApiError
 
@@ -80,8 +81,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _auth(self, path, body):
+        """Routes /api/auth/* : connexion, déconnexion, utilisateur courant."""
+        token = auth.token_from_header(self.headers.get("Cookie"))
+        if path == "/api/auth/login" and self.command == "POST":
+            try:
+                new = auth.login(body.get("email", ""), body.get("password", ""), self.client_address[0])
+            except ApiError as e:
+                return self._json(e.status, {"detail": e.message})
+            return self._send(200, json.dumps({"email": auth.current_user(new)}).encode(),
+                              extra={"Set-Cookie": auth.set_cookie_header(new)})
+        if path == "/api/auth/logout" and self.command == "POST":
+            auth.logout(token)
+            return self._send(200, b'{"ok":true}', extra={"Set-Cookie": auth.clear_cookie_header()})
+        if path == "/api/auth/me":
+            email = auth.current_user(token)
+            if not email:
+                return self._json(401, {"detail": "Connexion requise", "configured": auth.is_configured()})
+            return self._json(200, {"email": email})
+        return self._json(404, {"detail": "Route inconnue"})
+
     def _dispatch(self):
         path = urlparse(self.path).path
+        if auth.needs_auth(path) and not auth.current_user(auth.token_from_header(self.headers.get("Cookie"))):
+            return self._json(401, {"detail": "Connexion requise"})
         if path.startswith("/ws/"):
             return self._json(426, {"detail": "WebSocket indisponible en mode lite"})
         if path.startswith("/api/"):
@@ -92,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.loads(self.rfile.read(length) or b"{}")
                 except json.JSONDecodeError:
                     return self._json(400, {"detail": "JSON invalide"})
+            if path.startswith("/api/auth/"):
+                return self._auth(path, body)
             for meth, rx, fn in COMPILED:
                 m = rx.match(path)
                 if m and meth == self.command:
@@ -130,6 +155,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(host="127.0.0.1", port=8000):
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
+    auth.bootstrap_from_env()
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"QoS Lab (mode lite, sans WebSocket) → http://{host}:{port}")
     try:

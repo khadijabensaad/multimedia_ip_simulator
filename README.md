@@ -1,9 +1,11 @@
-# Multimedia IP Network Simulator — QoS Lab
+# QoS Lab — Quality of Service Lab
+
+<p align="center"><img src="docs/qoslab-logo.png" alt="QoS Lab — Quality of Service Lab" width="480"></p>
 
 Projet 4 — **Simulateur de trafic multimédia IP**
 Application web qui génère des flux **voix, vidéo et data** simulés, permet de **tester la QoS sur différents scénarios** et intègre des outils de mesure : **latence, jitter, bande passante, pertes de paquets et MOS**.
 
-![Laboratoire](docs/screenshots/laboratoire.png)
+![Dashboard](docs/screenshots/dashboard.png)
 
 ---
 
@@ -19,19 +21,28 @@ python run.py                # ouvre http://127.0.0.1:8000
 * Windows : double-cliquer sur `start.bat` — Linux/macOS : `./start.sh`.
 * Tests : `python -m unittest discover -s tests -v`
 
+### Connexion
+L'application est protégée par une page de connexion. Le seul compte autorisé est **khadijabensaad4@gmail.com** (modifiable avec la variable `QOSLAB_EMAIL`).
+
+* Au premier `python run.py`, le terminal demande de choisir le mot de passe (8 caractères minimum).
+* Pour le changer plus tard : `python run.py --set-password` (toutes les sessions ouvertes sont alors fermées).
+* Le mot de passe n'est jamais stocké en clair : il est haché (PBKDF2-SHA256 avec sel) dans `data/auth.json`, fichier ignoré par git.
+* La session dure 12 h (cookie HttpOnly, SameSite=Strict). Après 5 essais ratés en 5 minutes, la connexion est bloquée quelques minutes.
+
 Python ≥ 3.10. Le moteur de simulation n'a **aucune dépendance** ; FastAPI/uvicorn servent l'API et le WebSocket, ReportLab génère les PDF.
 
 ---
 
 ## 2. Fonctionnalités
 
-L'interface tient en **3 écrans**, en thème clair ou sombre :
+L'interface garde **4 écrans**, en thème clair ou sombre, avec une barre de contrôle commune (état, scénario, politique QoS FIFO / PQ / WFQ / LLQ, vitesse, Démarrer / Pause / Arrêter). Le logo est vivant : l'aiguille de son cadran suit le score de santé du réseau pendant la simulation.
 
 | Écran | Contenu |
 |---|---|
-| **Laboratoire** | Réglages à gauche (scénario, flux voix / vidéo / data avec protocole et nombre de flux, bande passante du lien avec jauge de charge, QoS sans / avec, réglages avancés repliés). À droite, le **réseau en 3D** : sources → switch → routeur (une tour par file d'attente qui monte avec l'occupation) → lien WAN (coloré selon l'utilisation) → serveur. Les paquets sont des cubes colorés ; un paquet rejeté devient rouge et tombe. On fait tourner la scène à la souris, un survol affiche les mesures de l'équipement. Dessous : latence, jitter, débit, pertes avec leur statut, et un graphique en direct. |
-| **Résultats** | Score de santé et verdict ; onglet *Mesures* (tableau par classe, courbes, origine de la latence : file / transmission / propagation, MOS, 3 recommandations du Smart Advisor) ; onglet *Sans / avec QoS* (même trafic, deux politiques, gains chiffrés, graphique par classe, points à retenir). |
-| **Rapports** | Historique (SQLite) de toutes les sessions et comparaisons : ouvrir, télécharger en **PDF** ou **CSV**, supprimer. |
+| **Dashboard** | Score de santé et verdict, réseau 3D miniature, 5 indicateurs avec mini-courbes (latence, jitter, bande passante, pertes, MOS), courbes par classe, répartition du débit, alertes. |
+| **Topologie** | Le réseau complet en 3D : sources voix / vidéo / data → switch → routeur R1 (une tour par file d'attente) → lien WAN → routeur R2 → passerelle VoIP, clients vidéo, serveurs data. Paquets en cubes colorés, paquets perdus en rouge qui tombent. Un clic sur un équipement ouvre ses mesures et ses réglages à chaud ; ajout / suppression de flux ; tableau des flux. |
+| **Scenario Builder** | Les 8 scénarios en cartes (charge du lien visible), puis trafic, réseau et QoS en trois colonnes. Lancer en direct, simulation rapide, ou comparaison sans / avec QoS. |
+| **Rapports** | Historique (SQLite), export **PDF** / **CSV**, et l'**analyse** de chaque simulation : mesures par classe, origine de la latence, MOS, recommandations, comparaison sans / avec QoS. |
 
 **Temps réel** : la simulation avance par tranches toutes les 200 ms (vitesse ×1, ×2, ×4). On peut **activer la QoS, changer la bande passante, ajouter un flux… pendant la simulation** et voir immédiatement l'effet.
 
@@ -47,9 +58,9 @@ L'interface tient en **3 écrans**, en thème clair ou sombre :
 8. **Scénario personnalisé** — point de départ libre : tout se règle dans le laboratoire.
 
 ### Démonstration conseillée (5 minutes)
-1. **Laboratoire** → scénario **Congestion réseau** → *Lancer la simulation*. Les tours du routeur se remplissent, des paquets rouges tombent, les mesures passent au rouge.
-2. Pendant la simulation, choisir **Avec QoS** : la latence et les pertes voix chutent en quelques secondes, le MOS remonte.
-3. *Terminer* → **Résultats** : origine de la latence et recommandations.
+1. **Scenario Builder** → carte **Congestion réseau** → *Démarrer en direct*. Dans la **Topologie**, les tours du routeur R1 se remplissent et des paquets rouges tombent.
+2. Pendant la simulation, choisir **LLQ** dans la barre de contrôle : la latence et les pertes voix chutent en quelques secondes, l'aiguille du logo remonte.
+3. **Dashboard** : indicateurs, courbes et alertes. *Arrêter* → l'analyse s'ouvre depuis **Rapports**.
 4. Onglet **Sans / avec QoS** → *Lancer la comparaison*.
 5. **Rapports** → télécharger le PDF.
 
@@ -114,7 +125,7 @@ multimedia-ip-simulator/
 ├── frontend/                   ── MEMBRE 3 (HTML/CSS/JS modules, sans build ni dépendance)
 │   ├── index.html, css/style.css
 │   └── js/ app.js (navigation, thème) · api.js (REST + WebSocket) · store.js (état) · charts.js (SVG)
-│           scene3d.js (réseau 3D isométrique, canvas) · pages/ (lab, results, reports)
+│           scene3d.js (réseau 3D isométrique) · logo.js (logo vivant) · pages/ (dashboard, topology, builder, reports, analysis)
 ├── tests/test_simulator.py
 └── docs/API.md
 ```

@@ -4,11 +4,30 @@ Lanceur du Multimedia IP Network Simulator — QoS Lab.
     python run.py              → FastAPI + WebSocket (si installés), sinon mode lite
     python run.py --lite       → serveur sans dépendance (REST uniquement)
     python run.py --port 8080 --no-browser
+    python run.py --set-password   → définir / changer le mot de passe de connexion
 """
 
 import argparse
+import getpass
+import sys
 import threading
 import webbrowser
+
+
+def ask_password():
+    from backend import auth
+    print(f"Mot de passe du compte {auth.allowed_email()} (au moins {auth.MIN_LENGTH} caractères)")
+    while True:
+        pw = getpass.getpass("  Nouveau mot de passe : ")
+        if len(pw) < auth.MIN_LENGTH:
+            print(f"  Trop court : au moins {auth.MIN_LENGTH} caractères.")
+            continue
+        if getpass.getpass("  Confirmer : ") != pw:
+            print("  Les deux saisies ne correspondent pas.")
+            continue
+        auth.set_password(pw)
+        print("  Mot de passe enregistré.\n")
+        return
 
 
 def main():
@@ -18,7 +37,15 @@ def main():
     ap.add_argument("--lite", action="store_true", help="serveur sans dépendance (pas de WebSocket)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--reload", action="store_true", help="rechargement auto (développement)")
+    ap.add_argument("--set-password", action="store_true", help="définir le mot de passe de connexion")
     args = ap.parse_args()
+
+    from backend import auth
+    auth.bootstrap_from_env()
+    if args.set_password or (not auth.is_configured() and sys.stdin.isatty()):
+        if not auth.is_configured():
+            print("Première utilisation : choisissez le mot de passe de connexion.")
+        ask_password()
 
     url = f"http://{args.host}:{args.port}"
     if not args.no_browser:

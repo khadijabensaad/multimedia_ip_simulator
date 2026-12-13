@@ -15,12 +15,14 @@ export default function reports(view) {
     try { runs = (await API.history()).runs; } catch (e) { if (alive) view.innerHTML = `<div class="panel empty"><h2>Historique indisponible</h2><p>${esc(e.message)}</p></div>`; return; }
     if (!alive) return;
     if (!runs.length) {
-      view.innerHTML = `<div class="panel empty"><h2>Pas encore de rapport</h2><p>Chaque session terminée ou comparaison lancée apparaît ici, prête à télécharger en PDF ou CSV.</p><a class="btn primary lg" href="#/lab">Ouvrir le laboratoire</a></div>`;
+      view.innerHTML = `<div class="panel empty"><h2>Pas encore de rapport</h2><p>Chaque session terminée ou comparaison lancée apparaît ici, prête à télécharger en PDF ou CSV.</p><a class="btn primary lg" href="#/builder">Ouvrir le Scenario Builder</a></div>`;
       return;
     }
     view.innerHTML = `
       <div class="stack">
-        <div class="row spread"><h1>Rapports</h1><span class="muted small">${runs.length} enregistrement${runs.length > 1 ? "s" : ""}${store.backend.pdf ? "" : " · PDF indisponible (ReportLab absent)"}</span></div>
+        <div class="row spread"><h1>Rapports</h1>
+          <div class="row"><span class="muted small">${runs.length} enregistrement${runs.length > 1 ? "s" : ""}${store.backend.pdf ? "" : " · PDF indisponible (ReportLab absent)"}</span>
+          ${store.lastResult ? `<a class="btn" href="#/analysis">Dernière analyse ${icon("arrow")}</a>` : ""}</div></div>
         <div class="panel reports">
           <div class="r-row head"><span>Simulation</span><span>Date</span><span>Score</span><span></span></div>
           ${runs.map((r) => {
@@ -71,7 +73,7 @@ export default function reports(view) {
       res.source = "history";
       setResult(res);
       store.lastCompare = cmp;
-      location.hash = "#/results";
+      location.hash = "#/analysis";
     } catch (err) { toast(err.message, "crit"); }
   }
 

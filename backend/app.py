@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import auth
 from .api import handlers as H
 from .api.handlers import ApiError
 from .services import history
@@ -29,6 +30,16 @@ app = FastAPI(
                 "et comparaison des politiques de file d'attente (FIFO, PQ, WFQ, LLQ).",
 )
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+auth.bootstrap_from_env()
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    """Toutes les routes /api/* (sauf santé et authentification) exigent une session."""
+    if auth.needs_auth(request.url.path) and request.method != "OPTIONS":
+        if not auth.current_user(request.cookies.get(auth.COOKIE)):
+            return JSONResponse({"detail": "Connexion requise"}, status_code=401)
+    return await call_next(request)
 
 
 @app.exception_handler(ApiError)
@@ -40,6 +51,31 @@ def _file(result):
     content, media_type, filename = result
     return Response(content, media_type=media_type,
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ------------------------------------------------------------------ authentification
+@app.post("/api/auth/login", tags=["authentification"])
+def auth_login(request: Request, body: dict = Body(...)):
+    token = auth.login(body.get("email", ""), body.get("password", ""), request.client.host if request.client else "?")
+    res = JSONResponse({"email": auth.current_user(token)})
+    res.headers["Set-Cookie"] = auth.set_cookie_header(token)
+    return res
+
+
+@app.post("/api/auth/logout", tags=["authentification"])
+def auth_logout(request: Request):
+    auth.logout(request.cookies.get(auth.COOKIE))
+    res = JSONResponse({"ok": True})
+    res.headers["Set-Cookie"] = auth.clear_cookie_header()
+    return res
+
+
+@app.get("/api/auth/me", tags=["authentification"])
+def auth_me(request: Request):
+    email = auth.current_user(request.cookies.get(auth.COOKIE))
+    if not email:
+        return JSONResponse({"detail": "Connexion requise", "configured": auth.is_configured()}, status_code=401)
+    return {"email": email}
 
 
 # ------------------------------------------------------------------ référentiel
@@ -161,6 +197,9 @@ def _save_live(out):
 @app.websocket("/ws/live")
 async def ws_live(ws: WebSocket):
     """Flux temps réel : ticks toutes les 200 ms, modifications de paramètres à chaud."""
+    if not auth.current_user(ws.cookies.get(auth.COOKIE)):
+        await ws.close(code=4401)
+        return
     await ws.accept()
     await live_ws_loop(ws, on_finish=_save_live)
 
