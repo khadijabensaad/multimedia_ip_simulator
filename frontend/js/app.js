@@ -24,6 +24,13 @@ const HIDDEN = { analysis: { tab: "reports", label: "Analyse", page: analysis } 
 const $ = (id) => document.getElementById(id);
 let cleanup = null;
 
+// Chaque écran reçoit un conteneur neuf : les écouteurs posés par l'écran précédent disparaissent avec l'ancien.
+function freshView() {
+  const old = $("view"), view = old.cloneNode(false);
+  old.replaceWith(view);
+  return view;
+}
+
 $("brand-mark").innerHTML = logoMark({ size: 38 });
 setLogoHealth(null);
 
@@ -36,8 +43,7 @@ function route() {
     `<a href="#/${p.id}"${p.id === tab ? ' aria-current="page"' : ""}>${p.label}</a>`).join("");
   document.title = `${entry.label.replace(/<[^>]+>/g, "")} · QoS Lab`;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } }
-  const view = $("view");
-  view.innerHTML = "";
+  const view = freshView();
   scrollTo(0, 0);
   try {
     cleanup = entry.page(view) || null;
@@ -151,6 +157,7 @@ function showLogin(configured = true) {
   live.stopSilently();
   document.body.classList.add("signed-out");
   document.title = "Connexion · QoS Lab";
+  freshView();
   let remembered = "";
   try { remembered = localStorage.getItem("qoslab.email") || ""; } catch { /* stockage indisponible */ }
   $("view").innerHTML = `
